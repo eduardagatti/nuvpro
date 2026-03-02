@@ -48,7 +48,6 @@ const Affiliates = () => {
         <p className="text-zinc-400">Ganhe 10% de comissão em cada nova compra de seus indicados</p>
       </div>
       
-      {/* Stats */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         <div className="stat-card" data-testid="total-referrals">
           <div className="relative z-10">
@@ -84,7 +83,6 @@ const Affiliates = () => {
         </div>
       </div>
       
-      {/* Referral Link */}
       <div className="card-glass">
         <h2 className="text-2xl font-semibold mb-6 flex items-center gap-2">
           <LinkIcon className="text-cyan-400" size={24} />
@@ -127,12 +125,10 @@ const Affiliates = () => {
             <li>• Compartilhe seu link com amigos e contatos</li>
             <li>• Ganhe <strong className="text-white">10% de comissão</strong> em cada <strong className="text-white">nova compra</strong> do seu indicado</li>
             <li>• A comissão é creditada assim que o SMS for entregue com sucesso</li>
-            <li>• <strong className="text-yellow-500">Importante:</strong> Reativações não geram comissão</li>
           </ul>
         </div>
       </div>
       
-      {/* Referrals List */}
       <div className="card-glass">
         <h2 className="text-2xl font-semibold mb-6">Seus Indicados</h2>
         

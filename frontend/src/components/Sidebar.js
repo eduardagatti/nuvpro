@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Home, ShoppingCart, List, Wallet, Users, Settings, MessageCircle, LogOut, User } from 'lucide-react';
+import { Home, Plus, List, Wallet, Users, Settings, MessageCircle, LogOut, User } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
 const Sidebar = () => {
@@ -10,8 +10,8 @@ const Sidebar = () => {
   
   const menuItems = [
     { path: '/', icon: Home, label: 'Início' },
-    { path: '/buy', icon: ShoppingCart, label: 'Compra' },
-    { path: '/my-numbers', icon: List, label: 'Meus Números' },
+    { path: '/buy', icon: Plus, label: 'Novo Número' },
+    { path: '/my-numbers', icon: List, label: 'Números' },
     { path: '/affiliates', icon: Users, label: 'Afiliados' },
     { path: '/wallet', icon: Wallet, label: 'Carteira' },
     { path: '/support', icon: MessageCircle, label: 'Suporte' },
@@ -62,7 +62,6 @@ const Sidebar = () => {
         })}
       </nav>
       
-      {/* User Info */}
       <div className="p-4 border-t border-zinc-800">
         <div className="card-glass p-4 mb-3">
           <div className="flex items-center gap-3 mb-3">

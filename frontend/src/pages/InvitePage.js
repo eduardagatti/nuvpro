@@ -47,8 +47,8 @@ const InvitePage = () => {
         
         {/* CTA */}
         <div className="card-glass p-8 text-center border-2 border-cyan-500/30 glow-cyan">
-          <h2 className="text-3xl font-bold mb-4">Comece Agora com R$ 50 de Bônus!</h2>
-          <p className="text-zinc-400 mb-8">Cadastre-se e receba saldo inicial para testar</p>
+          <h2 className="text-3xl font-bold mb-4">Comece Agora Gratuitamente!</h2>
+          <p className="text-zinc-400 mb-8">Cadastre-se e adicione saldo para começar</p>
           
           <button
             onClick={handleSignup}

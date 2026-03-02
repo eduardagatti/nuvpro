@@ -162,7 +162,7 @@ async def register_full(user_data: UserRegisterFull):
         name=user_data.name,
         email=user_data.email,
         password=get_password_hash(user_data.password),
-        balance=50.0
+        balance=0.0
     )
     
     await db.users.insert_one(user.model_dump())
@@ -411,7 +411,7 @@ async def register_with_referral(user_data: UserRegisterFull, referral_code: Opt
         name=user_data.name,
         email=user_data.email,
         password=get_password_hash(user_data.password),
-        balance=50.0
+        balance=0.0
     )
     
     await db.users.insert_one(user.model_dump())

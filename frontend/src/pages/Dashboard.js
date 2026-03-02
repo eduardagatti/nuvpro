@@ -15,10 +15,13 @@ const Dashboard = () => {
     successRate: 0
   });
   const [recentActivations, setRecentActivations] = useState([]);
+  const [loading, setLoading] = useState(true);
   
   useEffect(() => {
     if (user) {
       loadDashboardData();
+      const interval = setInterval(loadDashboardData, 10000);
+      return () => clearInterval(interval);
     }
   }, [user]);
   
@@ -41,16 +44,26 @@ const Dashboard = () => {
       });
       
       setRecentActivations(activations.slice(0, 5));
+      setLoading(false);
     } catch (error) {
       console.error('Error loading dashboard:', error);
+      setLoading(false);
     }
   };
+  
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-64">
+        <div className="text-cyan-400">Carregando...</div>
+      </div>
+    );
+  }
   
   return (
     <div data-testid="dashboard" className="space-y-8">
       <div>
         <h1 className="text-4xl font-bold mb-2" style={{fontFamily: 'Montserrat'}}>Dashboard</h1>
-        <p className="text-zinc-400">Visão geral do seu sistema de números virtuais</p>
+        <p className="text-zinc-400">Visão geral do sistema de números virtuais</p>
       </div>
       
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -106,7 +119,7 @@ const Dashboard = () => {
           <div className="text-center py-12">
             <Activity className="mx-auto mb-4 text-zinc-600" size={48} strokeWidth={1.5} />
             <p className="text-zinc-400">Nenhuma ativação ainda</p>
-            <p className="text-sm text-zinc-600 mt-2">Comece comprando seu primeiro número virtual</p>
+            <p className="text-sm text-zinc-600 mt-2">Adicione saldo e compre seu primeiro número</p>
           </div>
         ) : (
           <div className="space-y-3">
