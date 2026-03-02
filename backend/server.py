@@ -370,6 +370,34 @@ async def reactivate_number(activation_id: str, background_tasks: BackgroundTask
         logger.error(f"Error reactivating number: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
+@api_router.post("/activations/{activation_id}/refund")
+async def manual_refund(activation_id: str):
+    try:
+        activation = await db.activations.find_one({"id": activation_id})
+        if not activation:
+            raise HTTPException(status_code=404, detail="Ativação não encontrada")
+        
+        if activation["status"] != "pending":
+            raise HTTPException(status_code=400, detail="Apenas ativações pendentes podem ser estornadas")
+        
+        await db.activations.update_one(
+            {"id": activation_id},
+            {"$set": {"status": "refunded"}}
+        )
+        
+        await db.users.update_one(
+            {"id": activation["user_id"]},
+            {"$inc": {"balance": activation["cost"]}}
+        )
+        
+        logger.info(f"Manual refund for activation {activation_id}: R$ {activation['cost']}")
+        
+        return {"success": True, "refunded_amount": activation["cost"]}
+        
+    except Exception as e:
+        logger.error(f"Error processing refund: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
 # Affiliate Routes
 @api_router.get("/affiliates/{user_id}")
 async def get_affiliate_info(user_id: str):

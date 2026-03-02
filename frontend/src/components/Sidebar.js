@@ -11,7 +11,7 @@ const Sidebar = () => {
   const menuItems = [
     { path: '/', icon: Home, label: 'Início' },
     { path: '/buy', icon: Plus, label: 'Novo Número' },
-    { path: '/my-numbers', icon: List, label: 'Números' },
+    { path: '/my-numbers', icon: List, label: 'Meus Números' },
     { path: '/affiliates', icon: Users, label: 'Afiliados' },
     { path: '/wallet', icon: Wallet, label: 'Carteira' },
     { path: '/support', icon: MessageCircle, label: 'Suporte' },
