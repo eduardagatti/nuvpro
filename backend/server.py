@@ -79,12 +79,14 @@ class Activation(BaseModel):
     country: int
     platform: str
     status: str = "pending"
-    sms_code: Optional[str] = None
+    sms_codes: List[str] = []
     cost: float
     is_reactivation: bool = False
     reactivation_cost: Optional[float] = None
+    parent_activation_id: Optional[str] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     expires_at: datetime
+    completed_at: Optional[datetime] = None
 
 class Affiliate(BaseModel):
     user_id: str
@@ -306,11 +308,45 @@ async def get_activation(activation_id: str):
 @api_router.get("/activations/user/{user_id}")
 async def get_user_activations(user_id: str, hours: int = 24):
     cutoff_time = datetime.now(timezone.utc) - timedelta(hours=hours)
-    activations = await db.activations.find({
+    
+    # Get all activations
+    all_activations = await db.activations.find({
         "user_id": user_id,
         "created_at": {"$gte": cutoff_time.isoformat()}
-    }, {"_id": 0}).sort("created_at", -1).to_list(100)
-    return activations
+    }, {"_id": 0}).sort("created_at", -1).to_list(200)
+    
+    # Group by parent or original activation
+    grouped = {}
+    for act in all_activations:
+        parent_id = act.get("parent_activation_id") or act["id"]
+        
+        if parent_id not in grouped:
+            grouped[parent_id] = {
+                "id": act["id"],
+                "phone_number": act["phone_number"],
+                "service": act["service"],
+                "country": act["country"],
+                "platform": act["platform"],
+                "status": act["status"],
+                "sms_codes": act.get("sms_codes", []),
+                "cost": act["cost"],
+                "created_at": act["created_at"],
+                "expires_at": act.get("expires_at"),
+                "completed_at": act.get("completed_at"),
+                "reactivations": []
+            }
+        else:
+            # This is a reactivation
+            grouped[parent_id]["reactivations"].append({
+                "id": act["id"],
+                "sms_codes": act.get("sms_codes", []),
+                "status": act["status"],
+                "cost": act["cost"],
+                "created_at": act["created_at"],
+                "completed_at": act.get("completed_at")
+            })
+    
+    return list(grouped.values())
 
 # Reactivation Route
 @api_router.post("/numbers/reactivate/{activation_id}")
@@ -337,6 +373,9 @@ async def reactivate_number(activation_id: str, background_tasks: BackgroundTask
             platform=original["platform"]
         )
         
+        # Create new activation linked to parent
+        parent_id = original.get("parent_activation_id") or original["id"]
+        
         activation = Activation(
             user_id=original["user_id"],
             activation_id=number_data["activation_id"],
@@ -347,6 +386,7 @@ async def reactivate_number(activation_id: str, background_tasks: BackgroundTask
             cost=reactivation_cost,
             is_reactivation=True,
             reactivation_cost=reactivation_cost,
+            parent_activation_id=parent_id,
             expires_at=datetime.now(timezone.utc) + timedelta(minutes=15)
         )
         
@@ -361,6 +401,7 @@ async def reactivate_number(activation_id: str, background_tasks: BackgroundTask
         return {
             "success": True,
             "activation_id": activation.id,
+            "parent_id": parent_id,
             "phone_number": activation.phone_number,
             "cost": reactivation_cost,
             "expires_at": activation.expires_at.isoformat()

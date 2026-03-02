@@ -70,12 +70,12 @@ const BuyNumbers = () => {
         const response = await axios.get(`${API}/activations/${activationId}`);
         const activation = response.data;
         
-        if (activation.status === 'completed' && activation.sms_code) {
+        if (activation.status === 'completed' && activation.sms_codes && activation.sms_codes.length > 0) {
           setPollingStatus('completed');
-          setPurchaseResult(prev => ({ ...prev, sms_code: activation.sms_code }));
+          setPurchaseResult(prev => ({ ...prev, sms_code: activation.sms_codes[0] }));
           clearInterval(pollInterval);
           toast.success('Código SMS recebido!', {
-            description: `Código: ${activation.sms_code}`
+            description: `Código: ${activation.sms_codes[0]}`
           });
         } else if (activation.status === 'expired') {
           setPollingStatus('expired');

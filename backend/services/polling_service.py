@@ -15,16 +15,22 @@ async def start_sms_polling(activation_id: str, sms_activation_id: str, db):
             status_data = await sms_client.get_sms_status(sms_activation_id)
             
             if status_data["status"] == "received" and status_data["code"]:
+                # Save permanently with timestamp
+                completed_at = datetime.now(timezone.utc).isoformat()
+                
                 await db.activations.update_one(
                     {"id": activation_id},
                     {
                         "$set": {
                             "status": "completed",
-                            "sms_code": status_data["code"]
+                            "completed_at": completed_at
+                        },
+                        "$push": {
+                            "sms_codes": status_data["code"]
                         }
                     }
                 )
-                logger.info(f"SMS received for activation {activation_id}: {status_data['code']}")
+                logger.info(f"SMS received and saved for activation {activation_id}: {status_data['code']}")
                 
                 # Process affiliate commission if this is NOT a reactivation
                 activation = await db.activations.find_one({"id": activation_id})

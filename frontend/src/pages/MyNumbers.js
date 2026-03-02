@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
-import { Phone, Clock, CheckCircle, XCircle, RefreshCw, Loader2, DollarSign } from 'lucide-react';
+import { Phone, Clock, CheckCircle, XCircle, RefreshCw, Loader2, DollarSign, Copy, AlertCircle } from 'lucide-react';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
@@ -17,7 +17,7 @@ const MyNumbers = () => {
   useEffect(() => {
     if (user) {
       loadNumbers();
-      const interval = setInterval(loadNumbers, 5000);
+      const interval = setInterval(loadNumbers, 3000); // More aggressive polling
       return () => clearInterval(interval);
     }
   }, [user]);
@@ -41,7 +41,8 @@ const MyNumbers = () => {
         toast.success('Número reativado com sucesso!', {
           description: `Custo: R$ ${response.data.cost.toFixed(2)}`
         });
-        loadNumbers();
+        // Force reload
+        setTimeout(() => loadNumbers(), 1000);
       }
     } catch (error) {
       toast.error(error.response?.data?.detail || 'Erro ao reativar número');
@@ -63,7 +64,13 @@ const MyNumbers = () => {
     }
   };
   
+  const copyCode = (code) => {
+    navigator.clipboard.writeText(code);
+    toast.success('Código copiado!');
+  };
+  
   const getTimeRemaining = (expiresAt) => {
+    if (!expiresAt) return null;
     const now = new Date();
     const expiry = new Date(expiresAt);
     const diff = expiry - now;
@@ -77,8 +84,11 @@ const MyNumbers = () => {
   
   if (loading) {
     return (
-      <div className="flex items-center justify-center h-64">
-        <Loader2 className="animate-spin text-cyan-400" size={48} />
+      <div className="flex items-center justify-center h-64" data-testid="loading">
+        <div className="text-center">
+          <Loader2 className="animate-spin text-cyan-400 mx-auto mb-4" size={48} />
+          <p className="text-zinc-400">Carregando números...</p>
+        </div>
       </div>
     );
   }
@@ -87,11 +97,11 @@ const MyNumbers = () => {
     <div data-testid="my-numbers-page" className="space-y-8">
       <div>
         <h1 className="text-4xl font-bold mb-2" style={{fontFamily: 'Montserrat'}}>Meus Números</h1>
-        <p className="text-zinc-400">Histórico de números comprados nas últimas 24 horas</p>
+        <p className="text-zinc-400">Histórico completo de números comprados nas últimas 24 horas</p>
       </div>
       
       {numbers.length === 0 ? (
-        <div className="card-glass text-center py-16">
+        <div className="card-glass text-center py-16" data-testid="empty-state">
           <Phone className="mx-auto mb-4 text-zinc-600" size={64} strokeWidth={1.5} />
           <h2 className="text-xl font-semibold mb-2">Nenhum número ainda</h2>
           <p className="text-zinc-500 mb-6">Comece comprando seu primeiro número virtual</p>
@@ -101,129 +111,184 @@ const MyNumbers = () => {
           </a>
         </div>
       ) : (
-        <div className="card-glass overflow-x-auto">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-zinc-800">
-                <th className="text-left py-4 px-4 text-sm font-semibold text-zinc-400 uppercase tracking-wider">ID</th>
-                <th className="text-left py-4 px-4 text-sm font-semibold text-zinc-400 uppercase tracking-wider">Número</th>
-                <th className="text-left py-4 px-4 text-sm font-semibold text-zinc-400 uppercase tracking-wider">Código</th>
-                <th className="text-left py-4 px-4 text-sm font-semibold text-zinc-400 uppercase tracking-wider">Serviço</th>
-                <th className="text-left py-4 px-4 text-sm font-semibold text-zinc-400 uppercase tracking-wider">Status</th>
-                <th className="text-left py-4 px-4 text-sm font-semibold text-zinc-400 uppercase tracking-wider">Ações</th>
-              </tr>
-            </thead>
-            <tbody>
-              {numbers.map((num) => {
-                const isPending = num.status === 'pending';
-                const isCompleted = num.status === 'completed';
-                const isExpired = num.status === 'expired';
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {numbers.map((num) => {
+            const allCodes = num.sms_codes || [];
+            const hasActivePending = num.status === 'pending';
+            const hasAnyCode = allCodes.length > 0;
+            const canReactivate = (num.status === 'completed' || num.status === 'expired') && !hasActivePending;
+            
+            // Check if any reactivation is pending
+            const hasReactivationPending = num.reactivations?.some(r => r.status === 'pending');
+            
+            return (
+              <div
+                key={num.id}
+                className={`card-glass p-6 transition-all ${
+                  hasActivePending || hasReactivationPending ? 'border-2 border-yellow-500/30 animate-pulse-glow' : ''
+                }`}
+                data-testid={`number-card-${num.id}`}
+              >
+                {/* Header */}
+                <div className="flex items-start justify-between mb-4">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Phone className="text-cyan-400" size={20} />
+                      <span className="text-2xl font-mono font-bold text-white">{num.phone_number}</span>
+                    </div>
+                    <p className="text-sm text-zinc-500">
+                      {num.service} • {num.platform}
+                    </p>
+                    <p className="text-xs text-zinc-600 mt-1">
+                      ID: {num.id.slice(0, 8)}
+                    </p>
+                  </div>
+                  
+                  <div className="text-right">
+                    {num.status === 'completed' && (
+                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-green-500/10 text-green-500">
+                        <CheckCircle size={14} />
+                        Concluído
+                      </span>
+                    )}
+                    {hasActivePending && (
+                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-yellow-500/10 text-yellow-500">
+                        <Clock size={14} />
+                        Aguardando
+                      </span>
+                    )}
+                    {num.status === 'expired' && !hasActivePending && (
+                      <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-red-500/10 text-red-500">
+                        <XCircle size={14} />
+                        Expirado
+                      </span>
+                    )}
+                  </div>
+                </div>
                 
-                return (
-                  <tr key={num.id} className="border-b border-zinc-800/50 hover:bg-white/5 transition-colors">
-                    <td className="py-4 px-4">
-                      <span className="font-mono text-xs text-zinc-500">{num.id.slice(0, 8)}</span>
-                    </td>
-                    <td className="py-4 px-4">
-                      <div>
-                        <span className="font-mono font-bold text-cyan-400">{num.phone_number}</span>
-                        {num.is_reactivation && (
-                          <span className="ml-2 text-xs text-purple-400">(Reativação)</span>
-                        )}
-                      </div>
-                    </td>
-                    <td className="py-4 px-4">
-                      {num.sms_code ? (
-                        <span className="font-mono text-xl font-bold text-green-400">{num.sms_code}</span>
-                      ) : isPending ? (
-                        <div className="flex items-center gap-2 text-yellow-400">
-                          <Clock className="animate-spin" size={16} />
-                          <span className="text-sm">{getTimeRemaining(num.expires_at)}</span>
+                {/* SMS Codes Section */}
+                <div className="space-y-3 mb-4">
+                  {hasAnyCode ? (
+                    allCodes.map((code, idx) => (
+                      <div key={idx} className="terminal-style p-4">
+                        <div className="flex items-center justify-between">
+                          <div>
+                            <p className="text-xs text-cyan-400 mb-1">CÓDIGO SMS {idx + 1}</p>
+                            <p className="text-3xl font-bold font-mono text-green-400">{code}</p>
+                          </div>
+                          <button
+                            onClick={() => copyCode(code)}
+                            className="p-2 bg-cyan-500/10 hover:bg-cyan-500/20 rounded transition-all"
+                            data-testid={`copy-code-${idx}`}
+                          >
+                            <Copy className="text-cyan-400" size={20} />
+                          </button>
                         </div>
-                      ) : (
-                        <span className="text-zinc-600">—</span>
-                      )}
-                    </td>
-                    <td className="py-4 px-4">
-                      <span className="text-white">{num.service}</span>
-                      <span className="text-zinc-600 text-sm"> • {num.platform}</span>
-                    </td>
-                    <td className="py-4 px-4">
-                      {isCompleted && (
-                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-green-500/10 text-green-500">
-                          <CheckCircle size={14} />
-                          Concluído
-                        </span>
-                      )}
-                      {isPending && (
-                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-yellow-500/10 text-yellow-500">
-                          <Clock size={14} />
-                          Aguardando
-                        </span>
-                      )}
-                      {isExpired && (
-                        <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-red-500/10 text-red-500">
-                          <XCircle size={14} />
-                          Expirado
-                        </span>
-                      )}
-                    </td>
-                    <td className="py-4 px-4">
-                      <div className="flex gap-2">
-                        {(isExpired || isCompleted) && (
-                          <button
-                            onClick={() => handleReactivate(num.id)}
-                            disabled={reactivating === num.id}
-                            className="px-3 py-1.5 bg-purple-500/10 border border-purple-500/30 text-purple-400 hover:bg-purple-500/20 rounded text-xs font-semibold transition-all flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
-                            data-testid={`reactivate-${num.id}`}
-                          >
-                            {reactivating === num.id ? (
-                              <Loader2 className="animate-spin" size={14} />
-                            ) : (
-                              <RefreshCw size={14} />
-                            )}
-                            50% OFF
-                          </button>
-                        )}
-                        
-                        {isPending && (
-                          <button
-                            onClick={() => handleRefund(num.id)}
-                            disabled={refunding === num.id}
-                            className="px-3 py-1.5 bg-red-500/10 border border-red-500/30 text-red-400 hover:bg-red-500/20 rounded text-xs font-semibold transition-all flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed"
-                            data-testid={`refund-${num.id}`}
-                          >
-                            {refunding === num.id ? (
-                              <Loader2 className="animate-spin" size={14} />
-                            ) : (
-                              <DollarSign size={14} />
-                            )}
-                            Estornar
-                          </button>
-                        )}
                       </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                    ))
+                  ) : hasActivePending ? (
+                    <div className="bg-yellow-500/10 border border-yellow-500/20 rounded-lg p-4">
+                      <div className="flex items-center justify-between mb-2">
+                        <span className="text-sm text-yellow-500">Aguardando SMS...</span>
+                        <span className="text-lg font-mono font-bold text-yellow-400">
+                          {getTimeRemaining(num.expires_at)}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 text-xs text-zinc-500">
+                        <Clock className="animate-spin" size={12} />
+                        Verificando a cada 5 segundos
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="bg-zinc-900/50 border border-zinc-800 rounded-lg p-4 text-center">
+                      <AlertCircle className="mx-auto mb-2 text-zinc-600" size={32} />
+                      <p className="text-sm text-zinc-500">Nenhum código recebido</p>
+                    </div>
+                  )}
+                  
+                  {/* Show reactivation codes */}
+                  {num.reactivations?.map((react, idx) => (
+                    <div key={idx}>
+                      {react.sms_codes?.map((code, codeIdx) => (
+                        <div key={codeIdx} className="terminal-style p-4 border-purple-500/20">
+                          <div className="flex items-center justify-between">
+                            <div>
+                              <p className="text-xs text-purple-400 mb-1">CÓDIGO REATIVAÇÃO {allCodes.length + idx + codeIdx + 1}</p>
+                              <p className="text-3xl font-bold font-mono text-green-400">{code}</p>
+                            </div>
+                            <button
+                              onClick={() => copyCode(code)}
+                              className="p-2 bg-purple-500/10 hover:bg-purple-500/20 rounded transition-all"
+                            >
+                              <Copy className="text-purple-400" size={20} />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                      
+                      {react.status === 'pending' && (
+                        <div className="bg-purple-500/10 border border-purple-500/20 rounded-lg p-4">
+                          <div className="flex items-center gap-2 text-sm text-purple-400">
+                            <Clock className="animate-spin" size={16} />
+                            Aguardando código de reativação...
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+                
+                {/* Actions */}
+                <div className="flex gap-3 pt-4 border-t border-zinc-800">
+                  {canReactivate && !hasReactivationPending && (
+                    <button
+                      onClick={() => handleReactivate(num.id)}
+                      disabled={reactivating === num.id}
+                      className="flex-1 py-3 bg-purple-500/10 border border-purple-500/30 text-purple-400 hover:bg-purple-500/20 rounded-lg font-semibold transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                      data-testid={`reactivate-${num.id}`}
+                    >
+                      {reactivating === num.id ? (
+                        <Loader2 className="animate-spin" size={20} />
+                      ) : (
+                        <RefreshCw size={20} />
+                      )}
+                      Solicitar Novo Código (50%)
+                    </button>
+                  )}
+                  
+                  {hasActivePending && (
+                    <button
+                      onClick={() => handleRefund(num.id)}
+                      disabled={refunding === num.id}
+                      className="flex-1 py-3 bg-red-500/10 border border-red-500/30 text-red-400 hover:bg-red-500/20 rounded-lg font-semibold transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                      data-testid={`refund-${num.id}`}
+                    >
+                      {refunding === num.id ? (
+                        <Loader2 className="animate-spin" size={20} />
+                      ) : (
+                        <DollarSign size={20} />
+                      )}
+                      Estornar Agora
+                    </button>
+                  )}
+                </div>
+                
+                {/* Timestamp */}
+                <div className="mt-4 pt-4 border-t border-zinc-800">
+                  <p className="text-xs text-zinc-600">
+                    Criado: {new Date(num.created_at).toLocaleString('pt-BR')}
+                  </p>
+                  {num.completed_at && (
+                    <p className="text-xs text-green-600 mt-1">
+                      Concluído: {new Date(num.completed_at).toLocaleString('pt-BR')}
+                    </p>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
       )}
-      
-      <div className="card-glass bg-yellow-500/5 border-yellow-500/20">
-        <div className="flex gap-4">
-          <Clock className="text-yellow-500 flex-shrink-0" size={24} />
-          <div>
-            <h3 className="text-lg font-semibold text-white mb-2">Como funciona?</h3>
-            <ul className="text-zinc-400 text-sm space-y-1">
-              <li>• Aguarde até 15 minutos para receber o código SMS</li>
-              <li>• Se não receber, clique em "Estornar" para devolução imediata</li>
-              <li>• Use "50% OFF" para solicitar novo código no mesmo número</li>
-            </ul>
-          </div>
-        </div>
-      </div>
     </div>
   );
 };
