@@ -14,6 +14,13 @@ import asyncio
 import hmac
 import hashlib
 import json
+import jwt
+from passlib.context import CryptContext
+
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+SECRET_KEY = "nuvpro-secret-key-change-in-production"
+ALGORITHM = "HS256"
+ACCESS_TOKEN_EXPIRE_HOURS = 24
 
 from services.sms_activate_client import SMSActivateClient
 from services.syncpay_client import SyncPayClient
@@ -39,9 +46,19 @@ class User(BaseModel):
     telegram_id: Optional[str] = None
     name: str
     email: EmailStr
+    password: Optional[str] = None
     balance: float = 0.0
     role: str = "user"
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class UserLogin(BaseModel):
+    email: EmailStr
+    password: str
+
+class UserRegisterFull(BaseModel):
+    name: str
+    email: EmailStr
+    password: str
 
 class NumberPurchaseRequest(BaseModel):
     service: str
@@ -84,7 +101,66 @@ async def root():
         "version": "1.0.0"
     }
 
+# Helper functions
+def create_access_token(data: dict):
+    to_encode = data.copy()
+    expire = datetime.now(timezone.utc) + timedelta(hours=ACCESS_TOKEN_EXPIRE_HOURS)
+    to_encode.update({"exp": expire})
+    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+    return encoded_jwt
+
+def verify_password(plain_password, hashed_password):
+    return pwd_context.verify(plain_password, hashed_password)
+
+def get_password_hash(password):
+    return pwd_context.hash(password)
+
 # Auth Routes
+@api_router.post("/auth/login")
+async def login(credentials: UserLogin):
+    user = await db.users.find_one({"email": credentials.email}, {"_id": 0})
+    if not user:
+        raise HTTPException(status_code=401, detail="Email ou senha incorretos")
+    
+    if not user.get("password"):
+        raise HTTPException(status_code=401, detail="Usuário sem senha configurada")
+    
+    if not verify_password(credentials.password, user["password"]):
+        raise HTTPException(status_code=401, detail="Email ou senha incorretos")
+    
+    token = create_access_token({"sub": user["id"], "role": user["role"]})
+    user.pop("password", None)
+    
+    return {"token": token, "user": user}
+
+@api_router.post("/auth/register-full")
+async def register_full(user_data: UserRegisterFull):
+    existing = await db.users.find_one({"email": user_data.email})
+    if existing:
+        raise HTTPException(status_code=400, detail="Email já cadastrado")
+    
+    user = User(
+        name=user_data.name,
+        email=user_data.email,
+        password=get_password_hash(user_data.password),
+        balance=50.0
+    )
+    
+    await db.users.insert_one(user.model_dump())
+    
+    token = create_access_token({"sub": user.id, "role": user.role})
+    user_dict = user.model_dump()
+    user_dict.pop("password")
+    
+    return {"token": token, "user": user_dict}
+
+@api_router.get("/auth/me/{user_id}")
+async def get_current_user(user_id: str):
+    user = await db.users.find_one({"id": user_id}, {"_id": 0, "password": 0})
+    if not user:
+        raise HTTPException(status_code=404, detail="Usuário não encontrado")
+    return user
+
 @api_router.get("/auth/telegram")
 async def telegram_auth():
     return {
@@ -111,6 +187,34 @@ async def get_or_create_demo_user():
         await db.users.insert_one(user.model_dump())
         return user.model_dump()
     return demo_user
+
+@api_router.post("/auth/create-demo-accounts")
+async def create_demo_accounts():
+    # Create demo user
+    demo_user = await db.users.find_one({"email": "user@nuvpro.com"})
+    if not demo_user:
+        user = User(
+            name="Demo User",
+            email="user@nuvpro.com",
+            password=get_password_hash("user123"),
+            balance=50.0,
+            role="user"
+        )
+        await db.users.insert_one(user.model_dump())
+    
+    # Create demo admin
+    demo_admin = await db.users.find_one({"email": "admin@nuvpro.com"})
+    if not demo_admin:
+        admin = User(
+            name="Admin NUV PRO",
+            email="admin@nuvpro.com",
+            password=get_password_hash("admin123"),
+            balance=1000.0,
+            role="admin"
+        )
+        await db.users.insert_one(admin.model_dump())
+    
+    return {"message": "Demo accounts created successfully"}
 
 # Number Purchase Routes
 @api_router.post("/numbers/buy")

@@ -1,11 +1,13 @@
 import React, { useEffect, useState } from 'react';
 import axios from 'axios';
 import { DollarSign, Activity, Clock, TrendingUp } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
 const Dashboard = () => {
+  const { user } = useAuth();
   const [stats, setStats] = useState({
     balance: 0,
     activeActivations: 0,
@@ -13,23 +15,18 @@ const Dashboard = () => {
     successRate: 0
   });
   const [recentActivations, setRecentActivations] = useState([]);
-  const userId = 'demo-user-123';
   
   useEffect(() => {
-    loadDashboardData();
-  }, []);
+    if (user) {
+      loadDashboardData();
+    }
+  }, [user]);
   
   const loadDashboardData = async () => {
     try {
-      // Ensure demo user exists first
-      await axios.get(`${API}/auth/demo-user`);
-      
-      // Small delay to ensure DB write completes
-      await new Promise(resolve => setTimeout(resolve, 500));
-      
       const [balanceRes, activationsRes] = await Promise.all([
-        axios.get(`${API}/wallet/balance/${userId}`),
-        axios.get(`${API}/activations/user/${userId}`)
+        axios.get(`${API}/wallet/balance/${user.id}`),
+        axios.get(`${API}/activations/user/${user.id}`)
       ]);
       
       const activations = activationsRes.data;

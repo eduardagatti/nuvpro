@@ -2,31 +2,28 @@ import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { toast } from 'sonner';
 import { Wallet as WalletIcon, Plus, History, QrCode, Loader2 } from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
 const Wallet = () => {
+  const { user } = useAuth();
   const [balance, setBalance] = useState(0);
   const [amount, setAmount] = useState('');
   const [loading, setLoading] = useState(false);
   const [qrCode, setQrCode] = useState(null);
   const [transactions, setTransactions] = useState([]);
-  const userId = 'demo-user-123';
   
   useEffect(() => {
-    loadBalance();
-  }, []);
+    if (user) {
+      loadBalance();
+    }
+  }, [user]);
   
   const loadBalance = async () => {
     try {
-      // Ensure demo user exists first
-      await axios.get(`${API}/auth/demo-user`);
-      
-      // Small delay to ensure DB write completes
-      await new Promise(resolve => setTimeout(resolve, 500));
-      
-      const response = await axios.get(`${API}/wallet/balance/${userId}`);
+      const response = await axios.get(`${API}/wallet/balance/${user.id}`);
       setBalance(response.data.balance);
     } catch (error) {
       console.error('Error loading balance:', error);
@@ -43,7 +40,7 @@ const Wallet = () => {
     try {
       const response = await axios.post(`${API}/wallet/add`, {
         amount: parseFloat(amount),
-        user_id: userId
+        user_id: user.id
       });
       
       setQrCode(response.data.qr_code);

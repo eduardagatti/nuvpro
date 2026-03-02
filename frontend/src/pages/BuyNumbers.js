@@ -3,16 +3,17 @@ import axios from 'axios';
 import { toast } from 'sonner';
 import { Smartphone, Globe, MessageCircle, Loader2 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
 
 const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 const API = `${BACKEND_URL}/api`;
 
 const BuyNumbers = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
   const [loading, setLoading] = useState(false);
   const [selectedService, setSelectedService] = useState('telegram');
   const [selectedCountry, setSelectedCountry] = useState(0);
-  const userId = 'demo-user-123';
   
   const services = [
     { id: 'telegram', name: 'Telegram', icon: '📱', color: 'cyan' },
@@ -30,7 +31,7 @@ const BuyNumbers = () => {
   const handleBuy = async () => {
     setLoading(true);
     try {
-      const response = await axios.post(`${API}/numbers/buy?user_id=${userId}`, {
+      const response = await axios.post(`${API}/numbers/buy?user_id=${user.id}`, {
         service: selectedService,
         country: selectedCountry,
         platform: selectedService
