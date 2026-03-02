@@ -1,6 +1,6 @@
 import React from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Home, ShoppingCart, Calendar, Wallet, Settings, MessageCircle, LogOut, User } from 'lucide-react';
+import { Home, ShoppingCart, List, Wallet, Users, Settings, MessageCircle, LogOut, User } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 
 const Sidebar = () => {
@@ -11,13 +11,14 @@ const Sidebar = () => {
   const menuItems = [
     { path: '/', icon: Home, label: 'Início' },
     { path: '/buy', icon: ShoppingCart, label: 'Compra' },
-    { path: '/rent', icon: Calendar, label: 'Aluguel' },
+    { path: '/my-numbers', icon: List, label: 'Meus Números' },
+    { path: '/affiliates', icon: Users, label: 'Afiliados' },
     { path: '/wallet', icon: Wallet, label: 'Carteira' },
     { path: '/support', icon: MessageCircle, label: 'Suporte' },
   ];
   
   if (isAdmin()) {
-    menuItems.splice(4, 0, { path: '/admin', icon: Settings, label: 'Admin' });
+    menuItems.splice(5, 0, { path: '/admin', icon: Settings, label: 'Admin' });
   }
   
   const handleLogout = () => {
@@ -96,7 +97,7 @@ const Sidebar = () => {
           <div className="w-2 h-2 rounded-full bg-green-500 shadow-[0_0_10px_#22c55e]" data-testid="status-online"></div>
           <span className="text-xs text-zinc-400">Sistema Online</span>
         </div>
-        <p className="text-xs text-zinc-600 mt-2">v1.0.0 • 2026</p>
+        <p className="text-xs text-zinc-600 mt-2">v2.0.0 • 2026</p>
       </div>
     </aside>
   );

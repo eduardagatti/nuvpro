@@ -81,8 +81,25 @@ class Activation(BaseModel):
     status: str = "pending"
     sms_code: Optional[str] = None
     cost: float
+    is_reactivation: bool = False
+    reactivation_cost: Optional[float] = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     expires_at: datetime
+
+class Affiliate(BaseModel):
+    user_id: str
+    referral_code: str
+    total_referrals: int = 0
+    total_commission: float = 0.0
+    pending_commission: float = 0.0
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+
+class Referral(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    affiliate_user_id: str
+    referred_user_id: str
+    commission_earned: float = 0.0
+    created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 class WalletAddRequest(BaseModel):
     amount: float = Field(gt=0)
@@ -91,6 +108,8 @@ class WalletAddRequest(BaseModel):
 class AdminSettings(BaseModel):
     profit_margin: float = 0.20
     low_balance_threshold: float = 100.0
+    reactivation_fee_percent: float = 0.50
+    affiliate_commission_percent: float = 0.10
 
 # Root Route
 @api_router.get("/")
@@ -254,7 +273,7 @@ async def buy_number(
             country=request.country,
             platform=request.platform,
             cost=cost,
-            expires_at=datetime.now(timezone.utc) + timedelta(minutes=20)
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=15)
         )
         
         await db.activations.insert_one(activation.model_dump())
@@ -285,9 +304,136 @@ async def get_activation(activation_id: str):
     return activation
 
 @api_router.get("/activations/user/{user_id}")
-async def get_user_activations(user_id: str):
-    activations = await db.activations.find({"user_id": user_id}, {"_id": 0}).to_list(100)
+async def get_user_activations(user_id: str, hours: int = 24):
+    cutoff_time = datetime.now(timezone.utc) - timedelta(hours=hours)
+    activations = await db.activations.find({
+        "user_id": user_id,
+        "created_at": {"$gte": cutoff_time.isoformat()}
+    }, {"_id": 0}).sort("created_at", -1).to_list(100)
     return activations
+
+# Reactivation Route
+@api_router.post("/numbers/reactivate/{activation_id}")
+async def reactivate_number(activation_id: str, background_tasks: BackgroundTasks):
+    try:
+        original = await db.activations.find_one({"id": activation_id})
+        if not original:
+            raise HTTPException(status_code=404, detail="Ativação não encontrada")
+        
+        user = await db.users.find_one({"id": original["user_id"]})
+        if not user:
+            raise HTTPException(status_code=404, detail="Usuário não encontrado")
+        
+        settings = await db.admin_settings.find_one({}) or {"reactivation_fee_percent": 0.50}
+        reactivation_cost = original["cost"] * settings.get("reactivation_fee_percent", 0.50)
+        
+        if user["balance"] < reactivation_cost:
+            raise HTTPException(status_code=402, detail="Saldo insuficiente para reativar")
+        
+        sms_client = SMSActivateClient()
+        number_data = await sms_client.request_number(
+            service=original["service"],
+            country=original["country"],
+            platform=original["platform"]
+        )
+        
+        activation = Activation(
+            user_id=original["user_id"],
+            activation_id=number_data["activation_id"],
+            phone_number=original["phone_number"],
+            service=original["service"],
+            country=original["country"],
+            platform=original["platform"],
+            cost=reactivation_cost,
+            is_reactivation=True,
+            reactivation_cost=reactivation_cost,
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=15)
+        )
+        
+        await db.activations.insert_one(activation.model_dump())
+        await db.users.update_one(
+            {"id": original["user_id"]},
+            {"$inc": {"balance": -reactivation_cost}}
+        )
+        
+        background_tasks.add_task(start_sms_polling, activation.id, activation.activation_id, db)
+        
+        return {
+            "success": True,
+            "activation_id": activation.id,
+            "phone_number": activation.phone_number,
+            "cost": reactivation_cost,
+            "expires_at": activation.expires_at.isoformat()
+        }
+        
+    except Exception as e:
+        logger.error(f"Error reactivating number: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
+
+# Affiliate Routes
+@api_router.get("/affiliates/{user_id}")
+async def get_affiliate_info(user_id: str):
+    affiliate = await db.affiliates.find_one({"user_id": user_id}, {"_id": 0})
+    
+    if not affiliate:
+        referral_code = str(uuid.uuid4())[:8]
+        affiliate = Affiliate(
+            user_id=user_id,
+            referral_code=referral_code
+        )
+        await db.affiliates.insert_one(affiliate.model_dump())
+        return affiliate.model_dump()
+    
+    return affiliate
+
+@api_router.get("/affiliates/{user_id}/referrals")
+async def get_affiliate_referrals(user_id: str):
+    referrals = await db.referrals.find({"affiliate_user_id": user_id}, {"_id": 0}).to_list(100)
+    
+    detailed_referrals = []
+    for ref in referrals:
+        user = await db.users.find_one({"id": ref["referred_user_id"]}, {"_id": 0, "password": 0})
+        if user:
+            detailed_referrals.append({
+                **ref,
+                "referred_user": user
+            })
+    
+    return detailed_referrals
+
+@api_router.post("/auth/register-with-referral")
+async def register_with_referral(user_data: UserRegisterFull, referral_code: Optional[str] = None):
+    existing = await db.users.find_one({"email": user_data.email})
+    if existing:
+        raise HTTPException(status_code=400, detail="Email já cadastrado")
+    
+    user = User(
+        name=user_data.name,
+        email=user_data.email,
+        password=get_password_hash(user_data.password),
+        balance=50.0
+    )
+    
+    await db.users.insert_one(user.model_dump())
+    
+    if referral_code:
+        affiliate = await db.affiliates.find_one({"referral_code": referral_code})
+        if affiliate:
+            referral = Referral(
+                affiliate_user_id=affiliate["user_id"],
+                referred_user_id=user.id
+            )
+            await db.referrals.insert_one(referral.model_dump())
+            await db.affiliates.update_one(
+                {"user_id": affiliate["user_id"]},
+                {"$inc": {"total_referrals": 1}}
+            )
+    
+    token = create_access_token({"sub": user.id, "role": user.role})
+    user_dict = user.model_dump()
+    user_dict.pop("password")
+    
+    return {"token": token, "user": user_dict}
 
 # Wallet Routes
 @api_router.post("/wallet/add")
@@ -405,16 +551,51 @@ async def get_logs():
 async def get_admin_stats():
     total_users = await db.users.count_documents({})
     total_activations = await db.activations.count_documents({})
+    total_reactivations = await db.activations.count_documents({"is_reactivation": True})
     total_revenue = await db.transactions.aggregate([
         {"$match": {"status": "completed"}},
         {"$group": {"_id": None, "total": {"$sum": "$amount"}}}
     ]).to_list(1)
     
+    total_commission_paid = await db.affiliates.aggregate([
+        {"$group": {"_id": None, "total": {"$sum": "$total_commission"}}}
+    ]).to_list(1)
+    
+    top_affiliates = await db.affiliates.find({}, {"_id": 0}).sort("total_commission", -1).limit(10).to_list(10)
+    
+    for aff in top_affiliates:
+        user = await db.users.find_one({"id": aff["user_id"]}, {"_id": 0, "password": 0})
+        aff["user_info"] = user
+    
     return {
         "total_users": total_users,
         "total_activations": total_activations,
-        "total_revenue": total_revenue[0]["total"] if total_revenue else 0
+        "total_reactivations": total_reactivations,
+        "total_revenue": total_revenue[0]["total"] if total_revenue else 0,
+        "total_commission_paid": total_commission_paid[0]["total"] if total_commission_paid else 0,
+        "top_affiliates": top_affiliates
     }
+
+@api_router.post("/admin/settings")
+async def update_admin_settings(
+    profit_margin: float,
+    low_balance_threshold: float,
+    reactivation_fee_percent: Optional[float] = 0.50,
+    affiliate_commission_percent: Optional[float] = 0.10
+):
+    await db.admin_settings.update_one(
+        {},
+        {
+            "$set": {
+                "profit_margin": profit_margin,
+                "low_balance_threshold": low_balance_threshold,
+                "reactivation_fee_percent": reactivation_fee_percent,
+                "affiliate_commission_percent": affiliate_commission_percent
+            }
+        },
+        upsert=True
+    )
+    return {"success": True}
 
 app.include_router(api_router)
 

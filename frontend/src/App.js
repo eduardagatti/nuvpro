@@ -7,10 +7,12 @@ import Sidebar from './components/Sidebar';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
 import BuyNumbers from './pages/BuyNumbers';
-import RentNumbers from './pages/RentNumbers';
+import MyNumbers from './pages/MyNumbers';
+import Affiliates from './pages/Affiliates';
 import Wallet from './pages/Wallet';
 import AdminPanel from './pages/AdminPanel';
 import Support from './pages/Support';
+import InvitePage from './pages/InvitePage';
 import './App.css';
 
 function App() {
@@ -20,6 +22,7 @@ function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<Login />} />
+            <Route path="/invite" element={<InvitePage />} />
             
             <Route path="/*" element={
               <ProtectedRoute>
@@ -29,7 +32,8 @@ function App() {
                     <Routes>
                       <Route path="/" element={<Dashboard />} />
                       <Route path="/buy" element={<BuyNumbers />} />
-                      <Route path="/rent" element={<RentNumbers />} />
+                      <Route path="/my-numbers" element={<MyNumbers />} />
+                      <Route path="/affiliates" element={<Affiliates />} />
                       <Route path="/wallet" element={<Wallet />} />
                       <Route path="/admin" element={
                         <ProtectedRoute adminOnly={true}>

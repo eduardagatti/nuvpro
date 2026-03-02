@@ -3,6 +3,9 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { toast } from 'sonner';
 import { LogIn, UserPlus, Loader2, Shield } from 'lucide-react';
+import axios from 'axios';
+
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
 
 const Login = () => {
   const navigate = useNavigate();
@@ -24,7 +27,18 @@ const Login = () => {
       if (isLogin) {
         result = await login(formData.email, formData.password);
       } else {
-        result = await register(formData.name, formData.email, formData.password);
+        const referralCode = localStorage.getItem('referral_code');
+        if (referralCode) {
+          const response = await axios.post(`${BACKEND_URL}/api/auth/register-with-referral?referral_code=${referralCode}`, formData);
+          const { token, user } = response.data;
+          localStorage.setItem('token', token);
+          localStorage.setItem('userId', user.id);
+          localStorage.removeItem('referral_code');
+          result = { success: true };
+          window.location.reload();
+        } else {
+          result = await register(formData.name, formData.email, formData.password);
+        }
       }
 
       if (result.success) {
