@@ -307,46 +307,53 @@ async def get_activation(activation_id: str):
 
 @api_router.get("/activations/user/{user_id}")
 async def get_user_activations(user_id: str, hours: int = 24):
-    cutoff_time = datetime.now(timezone.utc) - timedelta(hours=hours)
-    
-    # Get all activations
-    all_activations = await db.activations.find({
-        "user_id": user_id,
-        "created_at": {"$gte": cutoff_time.isoformat()}
-    }, {"_id": 0}).sort("created_at", -1).to_list(200)
-    
-    # Group by parent or original activation
-    grouped = {}
-    for act in all_activations:
-        parent_id = act.get("parent_activation_id") or act["id"]
+    try:
+        # Direct query from database - NO CACHE
+        # Don't use time filter, get all for this user
+        activations = await db.activations.find({
+            "user_id": user_id
+        }, {"_id": 0}).sort("created_at", -1).limit(100).to_list(100)
         
-        if parent_id not in grouped:
-            grouped[parent_id] = {
-                "id": act["id"],
-                "phone_number": act["phone_number"],
-                "service": act["service"],
-                "country": act["country"],
-                "platform": act["platform"],
-                "status": act["status"],
-                "sms_codes": act.get("sms_codes", []),
-                "cost": act["cost"],
-                "created_at": act["created_at"],
-                "expires_at": act.get("expires_at"),
-                "completed_at": act.get("completed_at"),
-                "reactivations": []
-            }
-        else:
-            # This is a reactivation
-            grouped[parent_id]["reactivations"].append({
-                "id": act["id"],
-                "sms_codes": act.get("sms_codes", []),
-                "status": act["status"],
-                "cost": act["cost"],
-                "created_at": act["created_at"],
-                "completed_at": act.get("completed_at")
-            })
-    
-    return list(grouped.values())
+        logger.info(f"Found {len(activations)} activations for user {user_id}")
+        
+        # Simple grouping by parent_activation_id
+        grouped = {}
+        for act in activations:
+            parent_id = act.get("parent_activation_id") or act["id"]
+            
+            if parent_id not in grouped:
+                grouped[parent_id] = {
+                    "id": act["id"],
+                    "phone_number": act["phone_number"],
+                    "service": act["service"],
+                    "country": act.get("country", 0),
+                    "platform": act["platform"],
+                    "status": act["status"],
+                    "sms_codes": act.get("sms_codes", []),
+                    "cost": act["cost"],
+                    "created_at": str(act["created_at"]) if act.get("created_at") else None,
+                    "expires_at": str(act.get("expires_at")) if act.get("expires_at") else None,
+                    "completed_at": act.get("completed_at"),
+                    "reactivations": []
+                }
+            else:
+                # This is a reactivation
+                grouped[parent_id]["reactivations"].append({
+                    "id": act["id"],
+                    "sms_codes": act.get("sms_codes", []),
+                    "status": act["status"],
+                    "cost": act["cost"],
+                    "created_at": str(act["created_at"]) if act.get("created_at") else None,
+                    "completed_at": act.get("completed_at")
+                })
+        
+        result = list(grouped.values())
+        logger.info(f"Returning {len(result)} grouped activations")
+        return result
+        
+    except Exception as e:
+        logger.error(f"Error fetching activations: {str(e)}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 # Reactivation Route
 @api_router.post("/numbers/reactivate/{activation_id}")
